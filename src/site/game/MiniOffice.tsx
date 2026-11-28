@@ -215,7 +215,7 @@ export function MiniOffice() {
 
         <p id="mini-office-help" className="sr-only">
           A small office seen from above: a reception, a block of desks, a meeting room called Atlas, a kitchen and a
-          focus room with its door closed. Three simulated teammates are here. Prayag&apos;s door is ajar, Yuri asks for a
+          focus room with its door closed. Three simulated teammates are here. Prayag&apos;s door is ajar, Lucas asks for a
           knock first, Steye&apos;s door is closed. Zenno&apos;s desk is empty because it is night where they live. Every
           action is also available from the buttons in and below this area.
         </p>

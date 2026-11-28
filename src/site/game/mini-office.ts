@@ -56,7 +56,7 @@ const PEOPLE: PersonDef[] = [
     ],
   },
   {
-    id: "tomas", name: "Yuri", sprite: SPRITE.office_worker, x: 648, y: 336, facing: "down", door: "ask",
+    id: "tomas", name: "Lucas", sprite: SPRITE.office_worker, x: 648, y: 336, facing: "down", door: "ask",
     patrol: [{ x: 648, y: 336 }, { x: 648, y: 548 }],
     lines: [
       { from: "them", text: "Hey, give me one second to save this… okay." },
