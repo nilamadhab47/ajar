@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -12,7 +13,8 @@ import type { QueryResult, QueryResultRow } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { sendPreparedMessage } from "../auth/mailer";
 import { randomToken, tokenHash } from "../auth/tokens";
-import { buildInviteMessage, inviteLifetime } from "./invite-message";
+import { deskChoice } from "./desks";
+import { buildInviteMessage, inviteLifetime, type InvitePlace } from "./invite-message";
 import { canChangeRole, canInvite, canRemove, type OfficeRole } from "./membership-rules";
 
 type Query = <T extends QueryResultRow = QueryResultRow>(
@@ -20,10 +22,19 @@ type Query = <T extends QueryResultRow = QueryResultRow>(
   params?: unknown[],
 ) => Promise<QueryResult<T>>;
 
+type InvitePlacement = {
+  title: string;
+  department: string;
+  deskId?: string | null;
+};
+
 type CreatedInvite = {
   id: string;
   email: string;
   role: OfficeRole;
+  title: string;
+  department: string;
+  deskId: string;
   expiresAt: Date;
   mailed: boolean;
 };
@@ -38,12 +49,13 @@ export class MembershipService {
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
-  /** Invites an email into an office. A guest cannot grant owner, and only owners can. */
+  /** Invites an email into an office. The invite carries designation, department, and desk. */
   async createInvite(
     actorId: string,
     workspaceId: string,
     email: string,
     role: OfficeRole,
+    placement: InvitePlacement,
   ): Promise<CreatedInvite> {
     const token = randomToken();
     const created = await this.database.asOffice(actorId, workspaceId, async (query) => {
@@ -55,16 +67,38 @@ export class MembershipService {
          where workspace_id = $1 and email = $2 and accepted_at is null and expires_at > now()`,
         [workspaceId, email],
       );
+      const held = await query<{ desk_id: string }>(
+        `select desk_id from workspace_members
+         where workspace_id = $1 and desk_id is not null
+         union
+         select desk_id from invites
+         where workspace_id = $1 and desk_id is not null and accepted_at is null and expires_at > now()`,
+        [workspaceId],
+      );
+      const deskId = deskChoice(placement.deskId ?? "", new Set(held.rows.map((row) => row.desk_id)));
+      if (!deskId) throw new BadRequestException({ ok: false });
+      const seat: InvitePlace = { title: placement.title, department: placement.department, deskId };
       const invite = await query<{ id: string; expires_at: Date }>(
-        `insert into invites (workspace_id, email, role, token_hash, expires_at, invited_by)
-         values ($1, $2, $3, $4, now() + $6::interval, $5)
+        `insert into invites (workspace_id, email, role, title, department, desk_id, token_hash, expires_at, invited_by)
+         values ($1, $2, $3, $4, $5, $6, $7, now() + $9::interval, $8)
          returning id, expires_at`,
-        [workspaceId, email, role, tokenHash(token), actorId, inviteLifetime],
+        [workspaceId, email, role, seat.title, seat.department, seat.deskId, tokenHash(token), actorId, inviteLifetime],
       );
       const row = invite.rows[0];
       if (!row) throw new Error("invite was not created");
-      await this.audit(query, workspaceId, actorId, "invite.created", email, { role });
-      return { id: row.id, expiresAt: row.expires_at, officeName: actor.officeName, inviterName: actor.displayName };
+      await this.audit(query, workspaceId, actorId, "invite.created", email, {
+        role,
+        title: seat.title,
+        department: seat.department,
+        deskId: seat.deskId,
+      });
+      return {
+        id: row.id,
+        expiresAt: row.expires_at,
+        officeName: actor.officeName,
+        inviterName: actor.displayName,
+        seat,
+      };
     });
 
     const origin = this.config.get<string>("APP_ORIGIN") ?? "http://localhost:3000";
@@ -73,13 +107,22 @@ export class MembershipService {
       await sendPreparedMessage(
         this.config,
         email,
-        buildInviteMessage(origin, token, created.officeName, created.inviterName, role),
+        buildInviteMessage(origin, token, created.officeName, created.inviterName, role, created.seat),
       );
     } catch (error) {
       mailed = false;
       this.logger.error(error instanceof Error ? error.message : "Invite mail failed");
     }
-    return { id: created.id, email, role, expiresAt: created.expiresAt, mailed };
+    return {
+      id: created.id,
+      email,
+      role,
+      title: created.seat.title,
+      department: created.seat.department,
+      deskId: created.seat.deskId,
+      expiresAt: created.expiresAt,
+      mailed,
+    };
   }
 
   /** Accepts an invite when the signed-in person's email matches. */
@@ -133,14 +176,28 @@ export class MembershipService {
     return this.database.asOffice(actorId, workspaceId, async (query) => {
       const actor = await this.actor(query, workspaceId, actorId);
       if (actor.role === "guest") throw new ForbiddenException({ ok: false });
-      const rows = await query<{ id: string; email: string; role: OfficeRole }>(
-        `select id, email, role
+      const rows = await query<{
+        id: string;
+        email: string;
+        role: OfficeRole;
+        title: string | null;
+        department: string | null;
+        desk_id: string | null;
+      }>(
+        `select id, email, role, title, department, desk_id
          from invites
          where workspace_id = $1 and accepted_at is null and expires_at > now()
          order by created_at`,
         [workspaceId],
       );
-      return rows.rows.map((row) => ({ id: row.id, email: row.email, role: row.role }));
+      return rows.rows.map((row) => ({
+        id: row.id,
+        email: row.email,
+        role: row.role,
+        title: row.title,
+        department: row.department,
+        deskId: row.desk_id,
+      }));
     });
   }
 
@@ -157,8 +214,11 @@ export class MembershipService {
       email: string;
       display_name: string;
       role: OfficeRole;
+      title: string | null;
+      department: string | null;
+      desk_id: string | null;
     }>(
-      `select u.id, u.email, u.display_name, m.role
+      `select u.id, u.email, u.display_name, m.role, m.title, m.department, m.desk_id
        from workspace_members m
        join users u on u.id = m.user_id
        where m.workspace_id = $1
@@ -170,6 +230,9 @@ export class MembershipService {
       email: row.email,
       displayName: row.display_name,
       role: row.role,
+      title: row.title,
+      department: row.department,
+      deskId: row.desk_id,
     }));
     });
   }
