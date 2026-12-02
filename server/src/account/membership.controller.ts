@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { CurrentUserService } from "../auth/current-user";
+import { oneLine } from "./account-input";
 import { officeRole } from "./membership-rules";
 import { MembershipService } from "./membership.service";
 
@@ -32,13 +33,20 @@ export class MembershipController {
   async invite(
     @Req() request: Request,
     @Param("workspaceId") workspaceId: string,
-    @Body() body: { email?: unknown; role?: unknown },
+    @Body() body: { email?: unknown; role?: unknown; title?: unknown; department?: unknown; deskId?: unknown },
   ) {
     const person = await this.current.require(request);
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = officeRole(body?.role);
-    if (!isUuid(workspaceId) || !isEmail(email) || !role) throw new BadRequestException({ ok: false });
-    return this.membership.createInvite(person.id, workspaceId, email, role);
+    const title = oneLine(body?.title, 40);
+    const department = oneLine(body?.department, 40);
+    const deskId = body?.deskId === undefined || body.deskId === null || body.deskId === ""
+      ? ""
+      : body.deskId;
+    if (!isUuid(workspaceId) || !isEmail(email) || !role || !title || !department || typeof deskId !== "string") {
+      throw new BadRequestException({ ok: false });
+    }
+    return this.membership.createInvite(person.id, workspaceId, email, role, { title, department, deskId });
   }
 
   /** Accepts an invitation when the signed-in email matches. */

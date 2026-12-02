@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -92,18 +93,23 @@ export function OfficesPage() {
       <ul className="mt-5 space-y-2">
         {offices?.length === 0 && <li className="text-sm text-muted">You are not in an office yet.</li>}
         {offices?.map((office) => (
-          <li key={office.id}>
+          <li key={office.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
             <button
               type="button"
-              className="flex w-full items-center justify-between rounded-md border border-line px-3 py-2 text-left hover:bg-hover"
+              className="min-w-0 flex-1 text-left"
               onClick={() => router.push(`/workspace/${office.id}/office`)}
             >
-              <span>
-                <span className="block text-sm font-medium">{office.officeName}</span>
-                <span className="block text-xs text-muted">{office.organizationName}</span>
-              </span>
-              <span className="text-xs text-muted">{office.role}</span>
+              <span className="block text-sm font-medium">{office.officeName}</span>
+              <span className="block text-xs text-muted">{office.organizationName}</span>
             </button>
+            <span className="flex shrink-0 items-center gap-3">
+              {(office.role === "owner" || office.role === "admin") && (
+                <Link href={`/workspace/${office.id}/invite`} className="text-xs text-accent hover:underline">
+                  Invite someone
+                </Link>
+              )}
+              <span className="text-xs text-muted">{office.role}</span>
+            </span>
           </li>
         ))}
       </ul>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   UnauthorizedException,
@@ -39,10 +40,18 @@ test("an invite joins the matching person, and the last owner stays", async () =
       [officeId, adminId, guestId],
     );
 
-    await expectKind(ForbiddenException, membership.createInvite(guestId, officeId, memberEmail, "member"));
-    await expectKind(ForbiddenException, membership.createInvite(adminId, officeId, memberEmail, "owner"));
-    const invited = await membership.createInvite(ownerId, officeId, memberEmail, "member");
+    const place = { title: "Frontend Engineer", department: "Engineering" };
+    await expectKind(ForbiddenException, membership.createInvite(guestId, officeId, memberEmail, "member", place));
+    await expectKind(ForbiddenException, membership.createInvite(adminId, officeId, memberEmail, "owner", place));
+    const invited = await membership.createInvite(ownerId, officeId, memberEmail, "member", place);
     assert.equal(invited.role, "member");
+    assert.equal(invited.title, "Frontend Engineer");
+    assert.equal(invited.department, "Engineering");
+    assert.notEqual(invited.deskId, created.office.deskId);
+    await expectKind(
+      BadRequestException,
+      membership.createInvite(ownerId, officeId, otherEmail, "guest", { ...place, deskId: created.office.deskId }),
+    );
 
     const token = randomToken();
     await database.query(

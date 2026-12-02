@@ -30,7 +30,10 @@ test("a guest cannot read invites, and a member cannot read another office", asy
       "insert into workspace_members (workspace_id, user_id, role) values ($1, $2, 'guest')",
       [home.office.id, guestId],
     );
-    await membership.createInvite(ownerId, home.office.id, invitedEmail, "member");
+    await membership.createInvite(ownerId, home.office.id, invitedEmail, "member", {
+      title: "Frontend Engineer",
+      department: "Engineering",
+    });
 
     await expectForbidden(membership.listInvites(guestId, home.office.id));
     const hidden = await database.asOffice(guestId, home.office.id, (query) =>
