@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Start Postgres and Redis
+        run: docker compose up -d --wait postgres redis
+      - run: npm ci
+        working-directory: server
+      - name: Migrate
+        working-directory: server
+        run: npm run migrate
+        env:
+          DATABASE_URL: postgres://ajar:ajar@127.0.0.1:55432/ajar
+      - run: npm run typecheck
+        working-directory: server
+      - name: Test
+        working-directory: server
+        run: npm test
+        env:
+          DATABASE_URL: postgres://ajar:ajar@127.0.0.1:55432/ajar
+          REDIS_URL: redis://127.0.0.1:16379
+          JWT_SECRET: ci-secret-that-is-at-least-32-characters
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "1"
+          RESEND_API_KEY: ""

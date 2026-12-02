@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useDeskStore } from "@/features/desk/desk-store";
 import { useProfileStore } from "@/features/presence/presence-store";
@@ -33,25 +33,31 @@ export function OfficesPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const load = useCallback(async (): Promise<Office[] | null> => {
+    if (!getAccessToken()) {
+      const restored = await restoreSession();
+      if (!restored) {
+        router.replace("/login");
+        return null;
+      }
+    }
+    const result = await apiRequest<{ offices: Office[] }>("/workspaces");
+    return result.offices;
+  }, [router]);
+
   useEffect(() => {
     if (!env.apiBaseUrl) {
       router.replace("/workspace/demo/office");
       return;
     }
-    void load();
-  }, [router]);
-
-  async function load() {
-    if (!getAccessToken()) {
-      const restored = await restoreSession();
-      if (!restored) {
-        router.replace("/login");
-        return;
-      }
-    }
-    const result = await apiRequest<{ offices: Office[] }>("/workspaces");
-    setOffices(result.offices);
-  }
+    let gone = false;
+    void load().then((offices) => {
+      if (!gone && offices) setOffices(offices);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [load, router]);
 
   async function createOffice() {
     setBusy(true);

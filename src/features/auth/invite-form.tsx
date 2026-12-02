@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { env } from "@/lib/env";
 import { ApiError, apiRequest } from "@/services/api/api-client";
@@ -29,15 +29,7 @@ export function InviteForm({ workspaceId }: { workspaceId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!env.apiBaseUrl) {
-      router.replace("/workspace/demo/office");
-      return;
-    }
-    void load();
-  }, [router, workspaceId]);
-
-  async function load() {
+  const load = useCallback(async () => {
     if (!getAccessToken()) {
       const restored = await restoreSession();
       if (!restored) {
@@ -58,7 +50,15 @@ export function InviteForm({ workspaceId }: { workspaceId: string }) {
     } finally {
       setReady(true);
     }
-  }
+  }, [router, workspaceId]);
+
+  useEffect(() => {
+    if (!env.apiBaseUrl) {
+      router.replace("/workspace/demo/office");
+      return;
+    }
+    void load();
+  }, [load, router]);
 
   async function sendInvite() {
     setBusy(true);

@@ -59,7 +59,7 @@ export function InvitePage() {
     const token = fromHash ?? storedInviteToken();
     if (!env.apiBaseUrl) return;
     if (!token) {
-      setMessage("This invitation link is missing a token.");
+      queueMicrotask(() => setMessage("This invitation link is missing a token."));
       return;
     }
     void acceptInvite(token).then((result) => {
