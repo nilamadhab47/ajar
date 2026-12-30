@@ -35,8 +35,12 @@ export function SignInPage() {
     const accessToken = hash.get("access_token");
     const token = hash.get("token");
     const error = params.get("error") ?? hash.get("error");
-    if (error === "email_unverified") setMessage("That provider did not confirm the email, so no account was created.");
-    if (error === "oauth_rejected") setMessage("Sign-in stopped before an account was opened.");
+    if (error === "email_unverified") {
+      queueMicrotask(() => setMessage("That provider did not confirm the email, so no account was created."));
+    }
+    if (error === "oauth_rejected") {
+      queueMicrotask(() => setMessage("Sign-in stopped before an account was opened."));
+    }
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     if (accessToken) {
       void consumeAccessToken(accessToken);
