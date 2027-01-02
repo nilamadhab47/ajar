@@ -13,7 +13,7 @@ import type { QueryResult, QueryResultRow } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { sendPreparedMessage } from "../auth/mailer";
 import { randomToken, tokenHash } from "../auth/tokens";
-import { deskChoice } from "./desks";
+import { deskChoice, nearestFreeDesk } from "./desks";
 import { buildInviteMessage, inviteLifetime, type InvitePlace } from "./invite-message";
 import { canChangeRole, canInvite, canRemove, type OfficeRole } from "./membership-rules";
 
@@ -133,10 +133,13 @@ export class MembershipService {
         workspace_id: string;
         email: string;
         role: OfficeRole;
+        title: string | null;
+        department: string | null;
+        desk_id: string | null;
         accepted_at: Date | null;
         expires_at: Date;
       }>(
-        `select id, workspace_id, email, role, accepted_at, expires_at
+        `select id, workspace_id, email, role, title, department, desk_id, accepted_at, expires_at
          from invites
          where token_hash = $1
          for update`,
@@ -158,15 +161,30 @@ export class MembershipService {
       );
       if (existing.rowCount) throw new ConflictException({ ok: false });
 
-      await query(
-        `insert into workspace_members (workspace_id, user_id, role) values ($1, $2, $3)`,
-        [row.workspace_id, userId, row.role],
+      const held = await query<{ desk_id: string }>(
+        `select desk_id from workspace_members where workspace_id = $1 and desk_id is not null`,
+        [row.workspace_id],
       );
+      const taken = new Set(held.rows.map((seat) => seat.desk_id));
+      const deskId = row.desk_id && !taken.has(row.desk_id) ? row.desk_id : nearestFreeDesk(taken);
+      await query(
+        `insert into workspace_members (workspace_id, user_id, role, title, department, desk_id)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [row.workspace_id, userId, row.role, row.title, row.department, deskId],
+      );
+      if (row.title) {
+        await query("update users set title = $2, updated_at = now() where id = $1", [userId, row.title]);
+      }
       await query(
         "update invites set accepted_at = now(), accepted_by = $2 where id = $1",
         [row.id, userId],
       );
-      await this.audit(query, row.workspace_id, userId, "invite.accepted", userId, { role: row.role });
+      await this.audit(query, row.workspace_id, userId, "invite.accepted", userId, {
+        role: row.role,
+        title: row.title ?? "",
+        department: row.department ?? "",
+        deskId: deskId ?? "",
+      });
       return { officeId: row.workspace_id, role: row.role };
     });
   }

@@ -63,6 +63,7 @@ function PersonRow({ user, location, activity }: { user: User; location: string 
 
 export function PeoplePanel() {
   const users = useAllUsers();
+  const remoteCount = usePeopleStore((s) => Object.keys(s.users).length);
   const presence = usePeopleStore((s) => s.presence);
   const locations = usePeopleStore((s) => s.locations);
   const rooms = useWorldStore((s) => s.rooms);
@@ -101,7 +102,9 @@ export function PeoplePanel() {
         {visible.map((u) => <PersonRow key={u.id} user={u} location={roomName(u.id)} activity={presence[u.id]?.currentActivity ?? null} />)}
         {visible.length === 0 && <EmptyState title="Nobody matches" hint={q ? `No participant named “${query.trim()}” in this filter.` : "Try a different filter."} />}
       </ul>
-      <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Some colleagues are simulated locally and are not real people.</p>
+      {remoteCount > 0 && (
+        <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Some colleagues are simulated locally and are not real people.</p>
+      )}
     </div>
   );
 }

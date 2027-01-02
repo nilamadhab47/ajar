@@ -10,6 +10,7 @@ migrateLegacyStorage();
 interface ProfileState {
   displayName: string;
   title: string;
+  department: string;
   status: PresenceStatus;
   statusEmoji: string;
   /** Saved door. Focus and Do not disturb close it without changing this. */
@@ -25,6 +26,7 @@ export const useProfileStore = create<ProfileState>()(
     (set) => ({
       displayName: "Nil",
       title: "",
+      department: "",
       status: "available",
       statusEmoji: "",
       door: "ask",

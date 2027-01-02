@@ -55,13 +55,20 @@ test("an invite joins the matching person, and the last owner stays", async () =
 
     const token = randomToken();
     await database.query(
-      `insert into invites (workspace_id, email, role, token_hash, expires_at, invited_by)
-       values ($1, $2, 'member', $3, now() + interval '7 days', $4)`,
-      [officeId, memberEmail, tokenHash(token), ownerId],
+      `insert into invites (workspace_id, email, role, title, department, desk_id, token_hash, expires_at, invited_by)
+       values ($1, $2, 'member', $3, $4, $5, $6, now() + interval '7 days', $7)`,
+      [officeId, memberEmail, invited.title, invited.department, invited.deskId, tokenHash(token), ownerId],
     );
     await expectKind(UnauthorizedException, membership.acceptInvite(otherId, token));
     const accepted = await membership.acceptInvite(memberId, token);
     assert.deepEqual(accepted, { officeId, role: "member" });
+    const seated = await database.query<{ title: string; department: string; desk_id: string }>(
+      "select title, department, desk_id from workspace_members where workspace_id = $1 and user_id = $2",
+      [officeId, memberId],
+    );
+    assert.equal(seated.rows[0]?.title, "Frontend Engineer");
+    assert.equal(seated.rows[0]?.department, "Engineering");
+    assert.equal(seated.rows[0]?.desk_id, invited.deskId);
     await expectKind(UnauthorizedException, membership.acceptInvite(memberId, token));
 
     const expired = randomToken();
