@@ -18,7 +18,7 @@ interface PeopleState {
   setLocations: (locations: Record<string, string | null>) => void;
 }
 
-/** The signed-in person, or the demo id when no API is configured. */
+/** The signed-in person in a company office, or the demo id on /demo. */
 export function currentUserId(): string {
   return usePeopleStore.getState().localUserId;
 }
