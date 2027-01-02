@@ -1,6 +1,7 @@
-import { DEMO_CHANNEL_LINES, DEMO_DM_REPLIES, DEMO_NEARBY_REPLIES, DEMO_FLOORS } from "@/data/demo-workspace";
-import { currentUserId } from "@/features/people/people-store";
 import { DEMO_DESK_ASSIGNMENTS, DEMO_PARTICIPANTS, DEMO_POIS, type DemoParticipant } from "@/data/demo-participants";
+import { DEMO_CHANNEL_LINES, DEMO_DM_REPLIES, DEMO_NEARBY_REPLIES, DEMO_FLOORS } from "@/data/demo-workspace";
+import { useDeskStore } from "@/features/desk/desk-store";
+import { currentUserId } from "@/features/people/people-store";
 import type { AnimationState, Direction } from "@/features/avatar/types/avatar.types";
 import { NavGrid } from "@/features/world/engine/CollisionSystem";
 import { parseTiledMap, roomAt } from "@/features/world/engine/MapLoader";
@@ -59,14 +60,12 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
   private chatLine = 0;
   /** The seeded cast stays on the demo office. A company office starts empty. */
   private crowd = true;
-  private companyDesk: { deskId: string; userId: string } | null = null;
   /** Invalidates in-flight connects when disconnect() is called (React strict mode mounts twice). */
   private attempt = 0;
 
-  /** Chooses the demo cast, or an empty company floor with this person's desk. */
-  prepare(crowd: boolean, companyDesk: { deskId: string; userId: string } | null = null): void {
+  /** Chooses the demo cast, or an empty company floor. */
+  prepare(crowd: boolean): void {
     this.crowd = crowd;
-    this.companyDesk = crowd ? null : companyDesk;
   }
 
   async connect(): Promise<void> {
@@ -200,9 +199,10 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
       })),
       deskAssignments: this.crowd
         ? DEMO_DESK_ASSIGNMENTS
-        : this.companyDesk
-          ? { [this.companyDesk.deskId]: this.companyDesk.userId }
-          : {},
+        : (() => {
+            const deskId = useDeskStore.getState().myDeskId;
+            return deskId ? { [deskId]: currentUserId() } : {};
+          })(),
     });
   }
 

@@ -10,6 +10,7 @@ import { ConfigService } from "@nestjs/config";
 import { DatabaseService } from "../database/database.service";
 import { randomToken, tokenHash } from "../auth/tokens";
 import { AccountService } from "./account.service";
+import { nearestFreeDesk } from "./desks";
 import { MembershipService } from "./membership.service";
 
 test("an invite joins the matching person, and the last owner stays", async () => {
@@ -54,6 +55,10 @@ test("an invite joins the matching person, and the last owner stays", async () =
     );
 
     const token = randomToken();
+    await database.query(
+      "update invites set expires_at = now() where workspace_id = $1 and email = $2 and accepted_at is null",
+      [officeId, memberEmail],
+    );
     await database.query(
       `insert into invites (workspace_id, email, role, title, department, desk_id, token_hash, expires_at, invited_by)
        values ($1, $2, 'member', $3, $4, $5, $6, now() + interval '7 days', $7)`,
@@ -101,6 +106,61 @@ test("an invite joins the matching person, and the last owner stays", async () =
     assert.equal(actions.includes("member.role_changed"), true);
     assert.equal(actions.includes("member.removed"), true);
     assert.equal(actions.some((action) => action.includes("knock")), false);
+  } finally {
+    if (organizationId) {
+      await database.query("delete from audit_log where workspace_id in (select id from workspaces where organization_id = $1)", [
+        organizationId,
+      ]);
+      await database.query("delete from organizations where id = $1", [organizationId]);
+    }
+    await database.query("delete from users where email = any($1::text[])", [emails]);
+    await database.onModuleDestroy();
+  }
+});
+
+test("an invitee is seated on a free desk the office already holds", async () => {
+  const config = new ConfigService({ SMTP_HOST: "127.0.0.1", SMTP_PORT: "1" });
+  const database = new DatabaseService(config);
+  const accounts = new AccountService(database);
+  const membership = new MembershipService(database, config);
+  const stamp = Date.now();
+  const ownerEmail = `seat-owner.${stamp}@example.com`;
+  const heldEmail = `seat-held.${stamp}@example.com`;
+  const openEmail = `seat-open.${stamp}@example.com`;
+  const emails = [ownerEmail, heldEmail, openEmail];
+  let organizationId = "";
+
+  try {
+    const ownerId = await person(database, ownerEmail, "Owner");
+    await person(database, heldEmail, "Held");
+    const openId = await person(database, openEmail, "Open");
+    const created = await accounts.createOrganization(ownerId, "Marigold Studio", "Ajar");
+    organizationId = created.organization.id;
+    const officeId = created.office.id;
+    assert.equal(created.office.deskId, "W-12");
+
+    const reserved = await membership.createInvite(ownerId, officeId, heldEmail, "member", {
+      title: "Designer",
+      department: "Design",
+      deskId: "W-11",
+    });
+    assert.equal(reserved.deskId, "W-11");
+
+    const token = randomToken();
+    await database.query(
+      `insert into invites (workspace_id, email, role, title, department, desk_id, token_hash, expires_at, invited_by)
+       values ($1, $2, 'member', 'Writer', 'Product', null, $3, now() + interval '7 days', $4)`,
+      [officeId, openEmail, tokenHash(token), ownerId],
+    );
+    const accepted = await membership.acceptInvite(openId, token);
+    assert.deepEqual(accepted, { officeId, role: "member" });
+    const seated = await database.query<{ desk_id: string }>(
+      "select desk_id from workspace_members where workspace_id = $1 and user_id = $2",
+      [officeId, openId],
+    );
+    assert.equal(seated.rows[0]?.desk_id, nearestFreeDesk(new Set(["W-12", "W-11"])));
+    assert.notEqual(seated.rows[0]?.desk_id, created.office.deskId);
+    assert.notEqual(seated.rows[0]?.desk_id, reserved.deskId);
   } finally {
     if (organizationId) {
       await database.query("delete from audit_log where workspace_id in (select id from workspaces where organization_id = $1)", [

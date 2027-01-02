@@ -13,6 +13,12 @@ export function getRealtime(): RealtimeAdapter {
   return adapter;
 }
 
+/** The demo cast stays on /demo. A company office starts empty. */
+export function prepareRealtime(crowd: boolean): void {
+  const current = getRealtime();
+  if (current instanceof MockRealtimeAdapter) current.prepare(crowd);
+}
+
 /**
  * Publishes local movement at a fixed rate instead of every frame, and only
  * when something meaningful changed.

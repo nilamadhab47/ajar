@@ -162,8 +162,8 @@ export class MembershipService {
       if (existing.rowCount) throw new ConflictException({ ok: false });
 
       const held = await query<{ desk_id: string }>(
-        `select desk_id from workspace_members where workspace_id = $1 and desk_id is not null`,
-        [row.workspace_id],
+        "select desk_id from app_held_desks($1, $2) as desk_id",
+        [row.workspace_id, row.id],
       );
       const taken = new Set(held.rows.map((seat) => seat.desk_id));
       const deskId = row.desk_id && !taken.has(row.desk_id) ? row.desk_id : nearestFreeDesk(taken);

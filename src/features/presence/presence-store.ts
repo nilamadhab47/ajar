@@ -46,7 +46,7 @@ export const useProfileStore = create<ProfileState>()(
     }),
     {
       name: "ajar.profile",
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const state = persisted as { displayName?: string };
         if (version < 2 && state.displayName && /madhab/i.test(state.displayName)) state.displayName = "Nil";

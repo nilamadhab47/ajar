@@ -20,8 +20,7 @@ import { firstName } from "@/lib/utils";
 import { apiRequest } from "@/services/api/api-client";
 import { chatApi } from "@/services/api/chat-api";
 import { workspaceApi } from "@/services/api/workspace-api";
-import { MockRealtimeAdapter } from "@/services/realtime/mock-realtime-adapter";
-import { getRealtime } from "@/services/realtime/realtime-client";
+import { getRealtime, prepareRealtime } from "@/services/realtime/realtime-client";
 import { useAppStore } from "@/stores/app-store";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -142,23 +141,28 @@ export function useOfficeBootstrap(workspaceId: string): void {
                 deskId: string | null;
               }[];
             }>("/workspaces");
+            if (cancelled) return;
             const mine = listed.offices.find((item) => item.id === workspaceId);
-            if (!cancelled) usePlaceStore.getState().setRole(mine?.role ?? null);
+            usePlaceStore.getState().setRole(mine?.role ?? null);
             if (mine) {
               office = { ...workspace, name: mine.organizationName, officeName: mine.officeName, members: [currentUserId()] };
               deskId = mine.deskId;
               if (mine.title) useProfileStore.setState({ title: mine.title });
               if (mine.department) useProfileStore.setState({ department: mine.department });
               const listedPlaces = await apiRequest<{ places: OfficePlace[] }>(`/workspaces/${workspaceId}/places`);
-              if (!cancelled) usePlaceStore.getState().setPlaces(listedPlaces.places);
+              if (cancelled) return;
+              usePlaceStore.getState().setPlaces(listedPlaces.places);
             }
           } catch {
             // The floor still opens when the saved desk cannot be read.
           }
         }
-        if (realtime instanceof MockRealtimeAdapter) {
-          realtime.prepare(workspaceId === "demo", deskId ? { deskId, userId: currentUserId() } : null);
+        if (cancelled) return;
+        if (workspaceId !== "demo") {
+          if (deskId) useDeskStore.getState().claim(deskId);
+          else useDeskStore.getState().release();
         }
+        prepareRealtime(workspaceId === "demo");
         await realtime.connect();
         if (cancelled) return;
         useAppStore.getState().set({ workspace: office });
