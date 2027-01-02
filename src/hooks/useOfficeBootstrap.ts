@@ -1,6 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { LOCAL_USER_ID } from "@/data/demo-workspace";
+import { applySignedInUser, restoreSession } from "@/features/auth/session";
 import { currentUserId } from "@/features/people/people-store";
 import { useAvatarStore } from "@/features/avatar/avatar-store";
 import { useChatStore } from "@/features/chat/chat-store";
@@ -17,8 +20,9 @@ import { useWorldStore } from "@/features/world/world-store";
 import { env, isMockMode } from "@/lib/env";
 import { shortcuts } from "@/lib/shortcuts";
 import { firstName } from "@/lib/utils";
-import { apiRequest } from "@/services/api/api-client";
+import { ApiError, apiRequest } from "@/services/api/api-client";
 import { chatApi } from "@/services/api/chat-api";
+import { usersApi } from "@/services/api/users-api";
 import { workspaceApi } from "@/services/api/workspace-api";
 import { getRealtime, prepareRealtime } from "@/services/realtime/realtime-client";
 import { useAppStore } from "@/stores/app-store";
@@ -29,6 +33,7 @@ import { useUiStore } from "@/stores/ui-store";
  * shortcuts to the stores. Everything is torn down on unmount.
  */
 export function useOfficeBootstrap(workspaceId: string): void {
+  const router = useRouter();
   useEffect(() => {
     const ui = useUiStore.getState;
     const realtime = getRealtime();
@@ -119,6 +124,28 @@ export function useOfficeBootstrap(workspaceId: string): void {
 
     void (async () => {
       try {
+        if (workspaceId === "demo" || !env.apiBaseUrl) {
+          usePeopleStore.setState({ localUserId: LOCAL_USER_ID });
+        } else {
+          try {
+            const me = await usersApi.getCurrentUser();
+            if (cancelled) return;
+            if (!me) {
+              router.replace("/login");
+              return;
+            }
+            await applySignedInUser(me);
+          } catch (err) {
+            if (!(err instanceof ApiError) || err.status !== 401) throw err;
+            const restored = await restoreSession();
+            if (cancelled) return;
+            if (!restored) {
+              router.replace("/login");
+              return;
+            }
+          }
+          if (cancelled) return;
+        }
         const [workspace, channels, history, meetings] = await Promise.all([
           workspaceApi.getWorkspace(workspaceId), chatApi.listChannels(workspaceId), chatApi.getHistory(workspaceId), workspaceApi.listMeetings(workspaceId),
         ]);
@@ -180,7 +207,7 @@ export function useOfficeBootstrap(workspaceId: string): void {
       usePlaceStore.getState().reset();
       useAppStore.getState().set({ workspace: null, connection: "idle" });
     };
-  }, [workspaceId]);
+  }, [router, workspaceId]);
 }
 
 /** Walks to the local user's claimed desk and sits down. */

@@ -32,7 +32,7 @@ wide open.
 | Layer | State |
 |---|---|
 | Frontend | **Built and playable.** Next.js + Phaser. Typecheck, lint and production build pass. |
-| Backend | **Sign-in is a page.** Creating an account asks for a name, an email, and a password, then a one-time confirmation link. The magic link, Google, and Microsoft stay. After that link, the person lands on the company step. That step asks for the company, the office, a one-line description, and the owner's designation, department, and desk. An empty desk takes the nearest free one. `/invite` accepts an invitation. `/offices` lists the offices that person belongs to. A member can ask for a 60-second floor ticket. The access token stays off the socket address. With no API address, the demo office still opens on its own. The owner can rename an area and leave one line on an area, a room, or a desk. Members of that office see them. Transactional mail uses the shared layout and is sent from hello@meetajar.com when Resend is configured. |
+| Backend | **Sign-in is a page.** Creating an account asks for a name, an email, and a password, then a one-time confirmation link. The magic link, Google, and Microsoft stay. After that link, the person lands on the company step. That step asks for the company, the office, a one-line description, and the owner's designation, department, and desk. An empty desk takes the nearest free one. `/invite` accepts an invitation. `/offices` lists the offices that person belongs to. A member can ask for a 60-second floor ticket. The access token stays off the socket address. With no API address, the demo office still opens on its own. Accepting an invitation opens that company's office as a member, with the invited desk and labels, and without the demo crowd. A signed-in company office uses that person's account as the character. The owner can rename an area and leave one line on an area, a room, or a desk. Members of that office see them. Transactional mail uses the shared layout and is sent from hello@meetajar.com when Resend is configured. |
 | Database | **Row security is on for office tables.** The API user is a superuser, so office queries switch to `ajar_app` for the transaction. The app still persists in this browser under `ajar.` keys. |
 | Audio/video | Local capture + preview only. No transport. UI labels conversations **Simulated**. Phaser audio is off. |
 | Art | Original, procedurally generated from code (`src/art`). Starter quality, replaceable. |
@@ -196,7 +196,7 @@ public/assets, public/maps       GENERATED — do not hand-edit
 | Simulated thing | File | Replace with |
 |---|---|---|
 | Server, other players, presence | `services/realtime/mock-realtime-adapter.ts` | `NEXT_PUBLIC_REALTIME_MODE=websocket` + Go gateway |
-| Local user identity | `LOCAL_USER_ID = "local-user"` in `data/demo-workspace.ts` (used in ~19 files) | Authenticated user id from `/users/me` |
+| Local user identity | Company office bootstrap reads `/users/me`. `/demo` still uses `LOCAL_USER_ID`. Call sites read `currentUserId()`. | Shared floor presence from the gateway |
 | Profile/status/avatar/desk persistence | zustand `persist` → localStorage | `usersApi`, `worldApi` |
 | Workspace, channels, history, meetings | `data/demo-workspace.ts` via `services/api/*` mock branches | API service |
 | Remote audio/video | `LocalOnlyMediaAdapter` | `LiveKitMediaAdapter` (to write) |
