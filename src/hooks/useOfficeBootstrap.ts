@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { LOCAL_USER_ID } from "@/data/demo-workspace";
-import { applySignedInUser } from "@/features/auth/session";
+import { applySignedInUser, restoreSession } from "@/features/auth/session";
 import { currentUserId } from "@/features/people/people-store";
 import { useAvatarStore } from "@/features/avatar/avatar-store";
 import { useChatStore } from "@/features/chat/chat-store";
@@ -20,7 +20,7 @@ import { useWorldStore } from "@/features/world/world-store";
 import { env, isMockMode } from "@/lib/env";
 import { shortcuts } from "@/lib/shortcuts";
 import { firstName } from "@/lib/utils";
-import { apiRequest } from "@/services/api/api-client";
+import { ApiError, apiRequest } from "@/services/api/api-client";
 import { chatApi } from "@/services/api/chat-api";
 import { usersApi } from "@/services/api/users-api";
 import { workspaceApi } from "@/services/api/workspace-api";
@@ -135,9 +135,14 @@ export function useOfficeBootstrap(workspaceId: string): void {
               return;
             }
             await applySignedInUser(me);
-          } catch {
-            if (!cancelled) router.replace("/login");
-            return;
+          } catch (err) {
+            if (!(err instanceof ApiError) || err.status !== 401) throw err;
+            const restored = await restoreSession();
+            if (cancelled) return;
+            if (!restored) {
+              router.replace("/login");
+              return;
+            }
           }
           if (cancelled) return;
         }
