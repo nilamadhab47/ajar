@@ -20,7 +20,7 @@ import { firstName } from "@/lib/utils";
 import { apiRequest } from "@/services/api/api-client";
 import { chatApi } from "@/services/api/chat-api";
 import { workspaceApi } from "@/services/api/workspace-api";
-import { getRealtime } from "@/services/realtime/realtime-client";
+import { getRealtime, prepareRealtime } from "@/services/realtime/realtime-client";
 import { useAppStore } from "@/stores/app-store";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -126,24 +126,47 @@ export function useOfficeBootstrap(workspaceId: string): void {
         useChatStore.getState().init(channels, history);
         useMeetingStore.getState().init(meetings);
         ui().set({ workspaceId });
-        await realtime.connect();
-        if (cancelled) return;
-        useAppStore.getState().set({ workspace });
+        let office = workspace;
+        let deskId: string | null = null;
         if (env.apiBaseUrl) {
           try {
-            const listed = await apiRequest<{ offices: { id: string; role: string; title: string | null; deskId: string | null }[] }>("/workspaces");
-            const mine = listed.offices.find((office) => office.id === workspaceId);
-            if (!cancelled) usePlaceStore.getState().setRole(mine?.role ?? null);
-            if (!cancelled && mine?.deskId) useDeskStore.getState().claim(mine.deskId);
-            if (!cancelled && mine?.title) useProfileStore.setState({ title: mine.title });
-            if (!cancelled && mine) {
+            const listed = await apiRequest<{
+              offices: {
+                id: string;
+                officeName: string;
+                organizationName: string;
+                role: string;
+                title: string | null;
+                department: string | null;
+                deskId: string | null;
+              }[];
+            }>("/workspaces");
+            if (cancelled) return;
+            const mine = listed.offices.find((item) => item.id === workspaceId);
+            usePlaceStore.getState().setRole(mine?.role ?? null);
+            if (mine) {
+              office = { ...workspace, name: mine.organizationName, officeName: mine.officeName, members: [currentUserId()] };
+              deskId = mine.deskId;
+              if (mine.title) useProfileStore.setState({ title: mine.title });
+              if (mine.department) useProfileStore.setState({ department: mine.department });
               const listedPlaces = await apiRequest<{ places: OfficePlace[] }>(`/workspaces/${workspaceId}/places`);
-              if (!cancelled) usePlaceStore.getState().setPlaces(listedPlaces.places);
+              if (cancelled) return;
+              usePlaceStore.getState().setPlaces(listedPlaces.places);
             }
           } catch {
             // The floor still opens when the saved desk cannot be read.
           }
         }
+        if (cancelled) return;
+        if (workspaceId !== "demo") {
+          if (deskId) useDeskStore.getState().claim(deskId);
+          else useDeskStore.getState().release();
+        }
+        prepareRealtime(workspaceId === "demo");
+        await realtime.connect();
+        if (cancelled) return;
+        useAppStore.getState().set({ workspace: office });
+        if (deskId) useDeskStore.getState().claim(deskId);
         if (!useProfileStore.getState().onboarded) ui().openDialog({ type: "onboarding" });
       } catch (err) {
         if (!cancelled) useAppStore.getState().set({ connection: "error", connectionDetail: err instanceof Error ? err.message : "Failed to load the workspace" });

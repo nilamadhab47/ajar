@@ -67,6 +67,10 @@ export function InvitePage() {
         router.replace("/login");
         return;
       }
+      if (result.officeId) {
+        router.replace(`/workspace/${result.officeId}/office`);
+        return;
+      }
       setMessage(result.message);
       setOfficeId(result.officeId);
     });

@@ -26,8 +26,25 @@ export const useDeskStore = create<DeskState>()(
       myDeskId: null,
       decor: {},
       setAssignments: (assignments) => set({ assignments }),
-      claim: (deskId) => set({ myDeskId: deskId }),
-      release: () => set({ myDeskId: null }),
+      claim: (deskId) =>
+        set((s) => {
+          const assignments = { ...s.assignments };
+          const me = currentUserId();
+          for (const [id, userId] of Object.entries(assignments)) {
+            if (userId === me) delete assignments[id];
+          }
+          assignments[deskId] = me;
+          return { myDeskId: deskId, assignments };
+        }),
+      release: () =>
+        set((s) => {
+          const assignments = { ...s.assignments };
+          const me = currentUserId();
+          for (const [id, userId] of Object.entries(assignments)) {
+            if (userId === me) delete assignments[id];
+          }
+          return { myDeskId: null, assignments };
+        }),
       toggleDecor: (deskId, item) =>
         set((s) => {
           const current = s.decor[deskId] ?? [];

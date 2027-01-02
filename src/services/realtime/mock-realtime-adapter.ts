@@ -1,6 +1,7 @@
-import { DEMO_CHANNEL_LINES, DEMO_DM_REPLIES, DEMO_NEARBY_REPLIES, DEMO_FLOORS } from "@/data/demo-workspace";
-import { currentUserId } from "@/features/people/people-store";
 import { DEMO_DESK_ASSIGNMENTS, DEMO_PARTICIPANTS, DEMO_POIS, type DemoParticipant } from "@/data/demo-participants";
+import { DEMO_CHANNEL_LINES, DEMO_DM_REPLIES, DEMO_NEARBY_REPLIES, DEMO_FLOORS } from "@/data/demo-workspace";
+import { useDeskStore } from "@/features/desk/desk-store";
+import { currentUserId } from "@/features/people/people-store";
 import type { AnimationState, Direction } from "@/features/avatar/types/avatar.types";
 import { NavGrid } from "@/features/world/engine/CollisionSystem";
 import { parseTiledMap, roomAt } from "@/features/world/engine/MapLoader";
@@ -57,8 +58,15 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
   private nextStatusAt = 0;
   private lastWaveAt = 0;
   private chatLine = 0;
+  /** The seeded cast stays on the demo office. A company office starts empty. */
+  private crowd = true;
   /** Invalidates in-flight connects when disconnect() is called (React strict mode mounts twice). */
   private attempt = 0;
+
+  /** Chooses the demo cast, or an empty company floor. */
+  prepare(crowd: boolean): void {
+    this.crowd = crowd;
+  }
 
   async connect(): Promise<void> {
     if (this.getState() === "connected") return;
@@ -76,7 +84,7 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
     this.grid = new NavGrid(this.map, this.map.objects);
     this.seats = new Map(buildSeats(this.map.objects).map((s) => [s.id, s]));
     const now = Date.now();
-    this.bots = DEMO_PARTICIPANTS.map((def, i) => this.createBot(def, i, now));
+    this.bots = this.crowd ? DEMO_PARTICIPANTS.map((def, i) => this.createBot(def, i, now)) : [];
     this.nextChatAt = now + 40_000;
     this.nextStatusAt = now + 55_000;
     this.lastTick = now;
@@ -189,7 +197,12 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
         userId: b.id, status: b.status, currentLocation: roomAt(this.map!.rooms, b.x, b.y - 4)?.name ?? "Hallway",
         currentActivity: b.def.activity, lastSeenAt: Date.now(),
       })),
-      deskAssignments: DEMO_DESK_ASSIGNMENTS,
+      deskAssignments: this.crowd
+        ? DEMO_DESK_ASSIGNMENTS
+        : (() => {
+            const deskId = useDeskStore.getState().myDeskId;
+            return deskId ? { [deskId]: currentUserId() } : {};
+          })(),
     });
   }
 
@@ -213,7 +226,7 @@ export class MockRealtimeAdapter extends BaseRealtimeAdapter {
         }
       }
     }
-    if (now >= this.nextChatAt) {
+    if (this.crowd && now >= this.nextChatAt) {
       const [channelId, sender, message] = DEMO_CHANNEL_LINES[this.chatLine++ % DEMO_CHANNEL_LINES.length];
       this.emit("chat:message", { message: { id: uid("m"), channelId, senderId: `demo-${sender}`, message, timestamp: now, reactions: [] } });
       this.nextChatAt = now + 55_000 + this.rng() * 40_000;

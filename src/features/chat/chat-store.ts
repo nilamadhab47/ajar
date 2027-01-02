@@ -29,7 +29,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
   init: (channels, messages) => {
     const grouped: Record<string, ChatMessage[]> = {};
     for (const m of [...messages].sort((a, b) => a.timestamp - b.timestamp)) (grouped[m.channelId] ??= []).push(m);
-    set({ channels, messages: grouped, unread: { "dm-demo-sofia": 1, engineering: 2 } });
+    const demo = messages.some((message) => message.senderId.startsWith("demo-"));
+    const active = channels.some((channel) => channel.id === get().activeChannelId)
+      ? get().activeChannelId
+      : (channels[0]?.id ?? "general");
+    set({
+      channels,
+      messages: grouped,
+      unread: demo ? { "dm-demo-sofia": 1, engineering: 2 } : {},
+      activeChannelId: active,
+      threadParentId: null,
+    });
   },
   setActive: (channelId) => set((s) => ({ activeChannelId: channelId, threadParentId: null, unread: { ...s.unread, [channelId]: 0 } })),
   openThread: (messageId) => set({ threadParentId: messageId }),
