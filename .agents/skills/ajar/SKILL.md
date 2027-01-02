@@ -40,3 +40,5 @@ npm test
 ```
 
 Do not push a failing tree, a secret, or the art pack. Beads stay open until the pull request is merged.
+
+For the session, an issue explanation, the checks, or a pull request, follow the matching skill beside this one: `ajar-workflow`, `ajar-issue`, `ajar-test`, `ajar-pr`.
